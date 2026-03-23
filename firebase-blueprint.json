@@ -1,0 +1,61 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Full name of the user" },
+        "email": { "type": "string", "format": "email", "description": "Email address" },
+        "role": { "type": "string", "enum": ["user", "owner", "admin"], "description": "User role" },
+        "phone": { "type": "string", "description": "Phone number" }
+      },
+      "required": ["name", "email", "role"]
+    },
+    "Pitch": {
+      "title": "Pitch",
+      "description": "Football pitch details",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Name of the pitch" },
+        "location": { "type": "string", "description": "Address or location" },
+        "pricePerHour": { "type": "number", "description": "Price per hour in VND" },
+        "type": { "type": "string", "enum": ["5-a-side", "7-a-side", "11-a-side"], "description": "Type of pitch" },
+        "imageUrl": { "type": "string", "description": "URL of pitch image" },
+        "description": { "type": "string", "description": "Detailed description" },
+        "ownerId": { "type": "string", "description": "UID of the pitch owner" }
+      },
+      "required": ["name", "location", "pricePerHour", "type", "ownerId"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Pitch booking record",
+      "type": "object",
+      "properties": {
+        "pitchId": { "type": "string", "description": "ID of the pitch" },
+        "userId": { "type": "string", "description": "UID of the user who booked" },
+        "date": { "type": "string", "description": "Booking date (YYYY-MM-DD)" },
+        "startTime": { "type": "string", "description": "Start time (HH:mm)" },
+        "endTime": { "type": "string", "description": "End time (HH:mm)" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "cancelled"], "description": "Booking status" },
+        "totalPrice": { "type": "number", "description": "Total price for the booking" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" }
+      },
+      "required": ["pitchId", "userId", "date", "startTime", "endTime", "status", "totalPrice"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/pitches/{pitchId}": {
+      "schema": "Pitch",
+      "description": "Football pitches"
+    },
+    "/bookings/{bookingId}": {
+      "schema": "Booking",
+      "description": "Pitch bookings"
+    }
+  }
+}

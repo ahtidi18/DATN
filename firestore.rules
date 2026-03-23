@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    // Collection: users
+    // Document ID: userId (UID from Auth)
+    // Fields:
+    //   - name: string (required)
+    //   - email: string (required, email format)
+    //   - role: string (required, ['user', 'owner', 'admin'])
+    //   - phone: string (optional)
+    //
+    // Collection: pitches
+    // Document ID: pitchId (auto-generated)
+    // Fields:
+    //   - name: string (required)
+    //   - location: string (required)
+    //   - pricePerHour: number (required, positive)
+    //   - type: string (required, ['5-a-side', '7-a-side', '11-a-side'])
+    //   - imageUrl: string (optional)
+    //   - description: string (optional)
+    //   - ownerId: string (required, UID of owner)
+    //
+    // Collection: bookings
+    // Document ID: bookingId (auto-generated)
+    // Fields:
+    //   - pitchId: string (required)
+    //   - userId: string (required)
+    //   - date: string (required, YYYY-MM-DD)
+    //   - startTime: string (required, HH:mm)
+    //   - endTime: string (required, HH:mm)
+    //   - status: string (required, ['pending', 'confirmed', 'cancelled'])
+    //   - totalPrice: number (required, positive)
+    //   - createdAt: timestamp (required)
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "vanhuy20112020@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isPitchOwner(pitchId) {
+      return isAuthenticated() && get(/databases/$(database)/documents/pitches/$(pitchId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['name', 'email', 'role']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             isValidEmail(data.email) &&
+             data.role in ['user', 'owner', 'admin'];
+    }
+
+    function isValidPitch(data) {
+      return data.keys().hasAll(['name', 'location', 'pricePerHour', 'type', 'ownerId']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 200 &&
+             data.location is string && data.location.size() > 0 && data.location.size() < 500 &&
+             data.pricePerHour is number && data.pricePerHour > 0 &&
+             data.type in ['5-a-side', '7-a-side', '11-a-side'] &&
+             data.ownerId is string;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['pitchId', 'userId', 'date', 'startTime', 'endTime', 'status', 'totalPrice']) &&
+             data.pitchId is string &&
+             data.userId is string &&
+             data.date is string && data.date.matches("^\\d{4}-\\d{2}-\\d{2}$") &&
+             data.startTime is string && data.startTime.matches("^\\d{2}:\\d{2}$") &&
+             data.endTime is string && data.endTime.matches("^\\d{2}:\\d{2}$") &&
+             data.status in ['pending', 'confirmed', 'cancelled'] &&
+             data.totalPrice is number && data.totalPrice >= 0;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role != 'admin' || isAdmin());
+      allow update: if isAuthenticated() && (isOwner(userId) || isAdmin()) && isValidUser(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /pitches/{pitchId} {
+      allow read: if true; // Publicly viewable
+      allow create: if isAuthenticated() && (request.resource.data.ownerId == request.auth.uid || isAdmin()) && isValidPitch(request.resource.data);
+      allow update: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin()) && isValidPitch(request.resource.data);
+      allow delete: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /bookings/{bookingId} {
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isPitchOwner(resource.data.pitchId) || isAdmin());
+      allow create: if isAuthenticated() && (request.resource.data.userId == request.auth.uid || isAdmin()) && isValidBooking(request.resource.data);
+      allow update: if isAuthenticated() && (resource.data.userId == request.auth.uid || isPitchOwner(resource.data.pitchId) || isAdmin()) && isValidBooking(request.resource.data);
+      allow delete: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+  }
+}
